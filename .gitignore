@@ -11,3 +11,6 @@ obj/
 # Never commit game or library files
 *.dll
 *.pdb
+
+# Local release script (kept private)
+release.ps1

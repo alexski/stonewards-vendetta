@@ -70,6 +70,7 @@ namespace Vendetta.Game
             }
         }
         public float MaxHealth { get { return Reflect.GetFloat(C, GameNames.MonsterMaxHealth, 100f); } }
+        public bool IsBoss { get { return C && Reflect.GetBool(C, GameNames.MonsterIsBoss, false); } }
         public Vec3 Position { get { return C ? StonewardsBridge.ToVec(C.transform.position) : new Vec3(); } }
         public Zone Zone { get { return StonewardsBridge.ZoneOf(Position); } }
     }

@@ -25,6 +25,8 @@ namespace Vendetta
         public BloodTargetMode BloodTarget = BloodTargetMode.MostDamage;
         public int GreedEveryNWaves = 3;          // 0 = Greed waves off
         public int MaxConsecutiveTargetWaves = 2; // same dwarf can't be targeted more than this many waves in a row
+        public bool PassOnEnabled = true;         // when the vendetta monster dies, another monster of the wave takes it up
+        public float PassOnStackPercent = 50f;    // share of the dead one's stacks the next one starts with
 
         // Scaling
         public float HitsPerStep = 2f;
@@ -36,6 +38,11 @@ namespace Vendetta
         public float IntervalPerStep = 0.75f;
         public float BlockedHitValue = 0.5f;      // how much a blocked hit counts toward stacks (0 / 0.5 / 1)
         public float MaxHitPercentOfTargetHp = 60f;
+
+        // Toughness (the vendetta monster itself)
+        public float HealthMultiplier = 3f;       // its max HP is multiplied by this (elite bosses excepted)
+        public float OthersDamagePercent = 50f;   // share of damage it takes from anyone but its target
+        public float ArmorPerStepPercent = 10f;   // less damage taken for each stack step it has
 
         // Healing (the monster heals when the group stops hitting it)
         public float HealDelaySeconds = 8f;
@@ -104,6 +111,10 @@ namespace Vendetta
                     s.MineWaitSecondsPerHit = 15f;
                     s.TargetKillBonusOre = 12;
                     s.GroupKillBonusOre = 6;
+                    s.PassOnStackPercent = 25f;
+                    s.HealthMultiplier = 2f;
+                    s.OthersDamagePercent = 75f;
+                    s.ArmorPerStepPercent = 5f;
                     break;
                 case Preset.Brutal:
                     s.GreedEveryNWaves = 2;
@@ -125,6 +136,10 @@ namespace Vendetta
                     s.MineWaitSecondsPerHit = 6f;
                     s.TargetKillBonusOre = 6;
                     s.GroupKillBonusOre = 2;
+                    s.PassOnStackPercent = 75f;
+                    s.HealthMultiplier = 4f;
+                    s.OthersDamagePercent = 35f;
+                    s.ArmorPerStepPercent = 15f;
                     break;
             }
             return s;

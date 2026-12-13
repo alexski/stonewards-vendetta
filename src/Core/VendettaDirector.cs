@@ -41,6 +41,8 @@ namespace Vendetta
         public float MineWaitTimer;        // time since it last grew from waiting
         public int LastAppliedStep = -1;
         public float RetargetTimer;
+        public bool Empowered;             // its extra HP and size are applied (on its first frame, once the game has spawned it)
+        public bool PassedOn;              // it took up a vendetta from one that was killed this wave
 
         public bool DownedItsTarget;      // earns Nemesis status if it survives
         public Zone KillZone;
@@ -73,6 +75,8 @@ namespace Vendetta
 
         /// <summary>(message, onlyForPlayerId). onlyForPlayerId == null means everyone.</summary>
         public event Action<string, string> Announce;
+        /// <summary>Lines for the log file only (not shown in game).</summary>
+        public event Action<string> Log;
         /// <summary>Raised when the roster changes and should be saved.</summary>
         public event Action RosterChanged;
         /// <summary>(monsterName, targetName, killedByTarget). Hook trophies here.</summary>
@@ -90,6 +94,19 @@ namespace Vendetta
         private IGamePlayer _pendingTarget;
         private bool _pendingGreed;
         private NemesisRecord _pendingNemesis;
+        private float _pendingHits;         // stacks the monster that takes up a passed-on vendetta starts with
+        private bool _pendingPassOn;
+
+        // Passing the vendetta on when its monster dies mid-wave.
+        private const float PassOnDelaySeconds = 3f;
+        private readonly List<IGameMonster> _waveMonsters = new List<IGameMonster>(); // spawned this wave (not cave dwellers)
+        private IList<PlayerWaveStats> _waveStats = new List<PlayerWaveStats>();       // what the wave's first pick used
+        private readonly HashSet<string> _huntedThisWave = new HashSet<string>();
+        private bool _waveGreed;
+        private int _vendettaKills;          // only the wave's first vendetta kill pays iron
+        private float _passOnTimer = -1f;    // >= 0 while waiting to pass it on
+        private float _passOnHits;
+        private string _lastTargetId;
 
         public VendettaDirector(IGameBridge bridge, Func<VendettaSettings> settings, NemesisRoster roster, Random rng = null)
         {
@@ -112,7 +129,21 @@ namespace Vendetta
             Current = null;
             _waveTypes = new List<string>();
             _slainGrudge = null;
+            ResetWaveVendettas();
             ClearRevive();
+        }
+
+        /// <summary>Forgets this wave's vendettas: who was hunted, the wave's monsters, and any vendetta waiting to pass on.</summary>
+        private void ResetWaveVendettas()
+        {
+            _waveMonsters.Clear();
+            _huntedThisWave.Clear();
+            _vendettaKills = 0;
+            _passOnTimer = -1f;
+            _passOnHits = 0f;
+            _pendingHits = 0f;
+            _pendingPassOn = false;
+            _lastTargetId = null;
         }
 
         /// <param name="waveNumber">1-based.</param>
@@ -126,13 +157,15 @@ namespace Vendetta
 
             // Reinforcements: the game starts the next wave while monsters from the last one
             // are alive. A vendetta that's still running carries on instead of being dropped.
-            bool carriesOn = _waveActive && Current != null && Current.Monster.IsAlive;
+            // So does one about to pass on to another monster.
+            bool carriesOn = _waveActive && (Current != null && Current.Monster.IsAlive || _passOnTimer >= 0f || _pendingPassOn);
             FlushSlainGrudge();
             _waveActive = true;
             _wave = waveNumber;
             _waveTypes = monsterTypes ?? new List<string>();
             if (carriesOn) return;
             Current = null;
+            ResetWaveVendettas();
 
             // Last wave's damage and the dig phase's ore become the stats this wave's pick uses.
             var alive = _players.Where(p => !p.IsDowned).ToList();
@@ -149,10 +182,12 @@ namespace Vendetta
                 };
             }).ToList();
             _accumulating.Clear();
+            _waveStats = stats;
 
             _pendingTarget = null;
             _pendingNemesis = null;
             _pendingGreed = false;
+            _waveGreed = false;
             if (alive.Count == 0) return;
 
             // A returning Nemesis takes priority over the normal pick, once per run.
@@ -170,43 +205,61 @@ namespace Vendetta
             var pick = _targeting.Pick(waveNumber, stats);
             _pendingTarget = alive.First(p => p.Id == pick.Target.PlayerId);
             _pendingGreed = pick.IsGreedWave;
+            _waveGreed = pick.IsGreedWave;
         }
 
-        /// <summary>Call for each monster as it spawns. The first one after a wave starts becomes the vendetta monster.</summary>
+        /// <summary>
+        /// Call for each monster as it spawns. The first one after a wave starts becomes the vendetta monster
+        /// (and the next one to spawn, if a vendetta passes on while none are alive).
+        /// </summary>
         public void OnMonsterSpawned(IGameMonster monster)
         {
-            if (!_bridge.IsHost || !_waveActive || Current != null || _pendingTarget == null || monster == null) return;
+            if (!_bridge.IsHost || !_waveActive || monster == null) return;
             if (monster.Zone == Zone.Mine) return; // a cave dweller the players dug up, not part of the wave
-            var s = _settings();
-            var target = _pendingTarget;
+            if (!_waveMonsters.Any(m => m.Id == monster.Id)) _waveMonsters.Add(monster);
+            if (Current != null || _pendingTarget == null) return;
             var rec = _pendingNemesis;
 
             // A Nemesis returns as its own kind when this wave has any; otherwise the first monster takes the role.
             if (rec != null && _waveTypes.Contains(rec.MonsterType) && monster.TypeName != rec.MonsterType) return;
 
+            StartVendetta(monster, _pendingTarget, _pendingGreed, rec, _pendingHits, _pendingPassOn);
+        }
+
+        private void StartVendetta(IGameMonster monster, IGamePlayer target, bool greed, NemesisRecord rec, float carriedHits, bool passedOn)
+        {
             var c = new VendettaState
             {
                 Monster = monster,
                 Target = target,
-                IsGreedWave = _pendingGreed,
+                IsGreedWave = greed,
                 IsNemesis = rec != null,
                 SourceRecord = rec,
                 Perk = rec != null ? rec.Perk : NemesisPerk.None,
                 MonsterName = rec != null ? rec.MonsterName : MonsterNames.Generate(_rng),
-                Stacks = new VendettaStacks(_settings, rec != null ? rec.CarriedHits : 0f),
-                Regen = new VendettaRegen(_settings)
+                Stacks = new VendettaStacks(_settings, rec != null ? rec.CarriedHits : carriedHits),
+                Regen = new VendettaRegen(_settings),
+                PassedOn = passedOn
             };
             Current = c;
             _pendingTarget = null;
+            _pendingNemesis = null;
+            _pendingHits = 0f;
+            _pendingPassOn = false;
+            _huntedThisWave.Add(target.Id);
 
             if (rec != null)
             {
-                _bridge.Empower(monster, 1.3f, rec.Perk == NemesisPerk.ThickHide ? 1.5f : 1.2f);
                 rec.TimesReturned++;
                 _nemesisReturnedThisRun = true;
                 RaiseRosterChanged();
                 Say(c.MonsterName + " has returned for you. (" + NemesisRecord.PerkLabel(rec.Perk) + ")", target.Id);
                 Say("Nemesis! " + c.MonsterName + " is back for " + target.Name + ".", null);
+            }
+            else if (passedOn)
+            {
+                Say(c.MonsterName + " takes up the vendetta against you!", target.Id);
+                Say(c.MonsterName + " takes up the vendetta against " + target.Name + "!", null);
             }
             else
             {
@@ -232,6 +285,7 @@ namespace Vendetta
             Current = null;
             _waveActive = false;
             _pendingTarget = null;
+            ResetWaveVendettas();
         }
 
         public void OnRunEnded()
@@ -242,6 +296,8 @@ namespace Vendetta
             FlushSlainGrudge();
             Current = null;
             _waveActive = false;
+            _pendingTarget = null;
+            ResetWaveVendettas();
             ClearRevive();
         }
 
@@ -275,6 +331,25 @@ namespace Vendetta
 
             return blocked ? baseDamage : c.Stacks.DamageAgainst(player.MaxHealth, false);
         }
+
+        private const float MaxArmor = 0.75f; // however the settings add up, a quarter of the damage always gets through
+
+        /// <summary>
+        /// Call before damage is applied to a monster. The vendetta monster takes less from anyone but its
+        /// dwarf (other players, companions, traps), and less again for each stack step it has.
+        /// </summary>
+        public float ModifyDamageToMonster(IGameMonster monster, IGamePlayer byPlayer, float amount)
+        {
+            var c = Current;
+            if (c == null || monster == null || monster.Id != c.Monster.Id || amount <= 0f) return amount;
+            var s = _settings();
+            float factor = 1f;
+            if (byPlayer == null || byPlayer.Id != c.Target.Id) factor *= Clamp(s.OthersDamagePercent / 100f, 0f, 1f);
+            factor *= 1f - Clamp(s.ArmorPerStepPercent / 100f * c.Stacks.Step, 0f, MaxArmor);
+            return amount * factor;
+        }
+
+        private static float Clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
         /// <summary>Call after a hit that was blocked or did damage (not one that was dodged). Counts it toward stacks.</summary>
         public void OnHitLanded(IGameMonster monster, IGamePlayer player, bool blocked)
@@ -316,13 +391,19 @@ namespace Vendetta
             var s = _settings();
             bool byTarget = killer != null && killer.Id == c.Target.Id;
             bool beforeMax = c.Stacks.Hits < s.MaxHits;
+            bool paid = _vendettaKills == 0; // only the wave's first vendetta kill pays
+            _vendettaKills++;
 
-            int killReward = s.RewardOnWave(s.TargetKillBonusOre, _wave);
-            int groupReward = s.RewardOnWave(s.GroupKillBonusOre, _wave);
+            int killReward = paid ? s.RewardOnWave(s.TargetKillBonusOre, _wave) : 0;
+            int groupReward = paid ? s.RewardOnWave(s.GroupKillBonusOre, _wave) : 0;
             if (byTarget && killReward > 0)
             {
                 _bridge.GrantOre(c.Target, killReward);
                 Say(c.Target.Name + " avenged themselves against " + c.MonsterName + "! (+" + killReward + " ore)", null);
+            }
+            else if (byTarget)
+            {
+                Say(c.Target.Name + " avenged themselves against " + c.MonsterName + "!", null);
             }
             else
             {
@@ -348,6 +429,97 @@ namespace Vendetta
             var handler = VendettaSlain;
             if (handler != null) handler(c.MonsterName, c.Target.Name, byTarget);
             Current = null;
+
+            // Another monster of the wave takes it up after a short breather (the wave ends first if it was the last).
+            if (s.PassOnEnabled && _waveActive && !_runLost)
+            {
+                _passOnHits = c.Stacks.Hits * Clamp(s.PassOnStackPercent / 100f, 0f, 1f);
+                _passOnTimer = PassOnDelaySeconds;
+                _lastTargetId = c.Target.Id;
+            }
+        }
+
+        // ======================= Passing it on =======================
+
+        private void TickPassOn(float dt)
+        {
+            if (_passOnTimer < 0f) return;
+            if (!_waveActive || _runLost) { _passOnTimer = -1f; return; }
+            _passOnTimer -= dt;
+            if (_passOnTimer > 0f) return;
+            _passOnTimer = -1f;
+
+            var alive = _players.Where(p => !p.IsDowned).ToList();
+            if (alive.Count == 0) return;
+            var target = PickNextTarget(alive);
+
+            // The toughest monster left takes it up (elite bosses only if nothing else is left), the nearest one if it's a tie.
+            _waveMonsters.RemoveAll(m => !m.IsAlive);
+            var next = _waveMonsters
+                .Where(m => m.Zone != Zone.Mine)
+                .OrderBy(m => m.IsBoss ? 1 : 0)
+                .ThenByDescending(m => m.MaxHealth)
+                .ThenBy(m => Vec3.Distance(m.Position, target.Position))
+                .FirstOrDefault();
+
+            if (next == null)
+            {
+                // None alive right now, but the wave is still going: the next one to spawn takes it up.
+                _pendingTarget = target;
+                _pendingGreed = _waveGreed;
+                _pendingNemesis = null;
+                _pendingHits = _passOnHits;
+                _pendingPassOn = true;
+                RaiseLog("Vendetta passes on to the next monster to spawn -> " + target.Name + ", carried " + _passOnHits.ToString("0.#") + " hits");
+                return;
+            }
+            RaiseLog("Vendetta passes on: " + next.TypeName + " (max HP " + next.MaxHealth.ToString("0") + ") -> " + target.Name
+                + ", carried " + _passOnHits.ToString("0.#") + " hits");
+            StartVendetta(next, target, _waveGreed, null, _passOnHits, true);
+        }
+
+        /// <summary>Picks again by the wave's rules: someone not hunted yet this wave if possible, never the last target if anyone else is alive.</summary>
+        private IGamePlayer PickNextTarget(List<IGamePlayer> alive)
+        {
+            var stats = alive.Select(p =>
+            {
+                PlayerWaveStats now, atStart;
+                _accumulating.TryGetValue(p.Id, out now);
+                atStart = _waveStats.FirstOrDefault(w => w.PlayerId == p.Id);
+                return new PlayerWaveStats
+                {
+                    PlayerId = p.Id,
+                    DisplayName = p.Name,
+                    DamageDealt = now != null ? now.DamageDealt : 0f,        // Blood: who's doing the most damage this wave
+                    OreMined = atStart != null ? atStart.OreMined : 0f        // Greed: the dig phase before the wave
+                };
+            }).ToList();
+            var pick = _targeting.PickNext(_waveGreed, stats, _huntedThisWave, _lastTargetId);
+            return alive.First(p => p.Id == pick.PlayerId);
+        }
+
+        private void RaiseLog(string text)
+        {
+            var handler = Log;
+            if (handler != null) handler(text);
+        }
+
+        /// <summary>More HP and a bigger model, applied on its first frame as the vendetta monster.</summary>
+        private void Empower(VendettaState c, VendettaSettings s)
+        {
+            c.Empowered = true;
+            bool boss = c.Monster.IsBoss;
+            float hp = boss ? 1f : Math.Max(1f, s.HealthMultiplier);
+            float size = 1.15f;
+            if (c.IsNemesis)
+            {
+                size = 1.3f;
+                hp *= c.Perk == NemesisPerk.ThickHide ? 1.5f : 1.2f;
+            }
+            float before = c.Monster.MaxHealth;
+            _bridge.Empower(c.Monster, size, hp);
+            RaiseLog("Vendetta monster " + c.Monster.TypeName + (boss ? " (elite boss: no HP bonus)" : "") + ": max HP "
+                + before.ToString("0") + " -> " + c.Monster.MaxHealth.ToString("0") + " (x" + hp.ToString("0.##") + "), size x" + size.ToString("0.##"));
         }
 
         // ======================= Downed / revive =======================
@@ -414,8 +586,9 @@ namespace Vendetta
             }
 
             var c = Current;
-            if (c == null) return;
+            if (c == null) { TickPassOn(dt); return; }
             if (!c.Monster.IsAlive) { OnMonsterKilled(c.Monster, null); return; } // died without a hook firing
+            if (!c.Empowered) Empower(c, s);
             var target = c.Target;
             var monster = c.Monster;
 

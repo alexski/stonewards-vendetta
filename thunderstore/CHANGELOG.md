@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- The vendetta monster is much tougher: 3x HP (Casual 2x, Brutal 4x; elite bosses excepted), half damage from anyone but its target, and armour that grows with its stacks
+- When the vendetta monster dies, another monster of the wave takes up a vendetta against a newly picked dwarf, with half its stacks
+- Only the first vendetta kill of a wave pays iron
+
 ## 0.2.2
 - Works with the Stonewards update of 10 December 2026 (damage, wall and lobby changes in the game)
 - On its way to the mine entrance, the vendetta monster now fights back when someone hits it, then carries on

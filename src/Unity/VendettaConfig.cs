@@ -45,6 +45,10 @@ namespace Vendetta
                 new AcceptableValueRange<int>(0, 10), s => s.GreedEveryNWaves, (s, v) => s.GreedEveryNWaves = v);
             Bind(cfg, T, "Max waves in a row for one target", "Same dwarf can't be hunted more than this many waves running. 0 = no limit.",
                 new AcceptableValueRange<int>(0, 5), s => s.MaxConsecutiveTargetWaves, (s, v) => s.MaxConsecutiveTargetWaves = v);
+            Bind(cfg, T, "Vendetta passes on", "When the vendetta monster dies and the wave has monsters left, another one takes up a vendetta against a newly picked dwarf.", null,
+                s => s.PassOnEnabled, (s, v) => s.PassOnEnabled = v);
+            Bind(cfg, T, "Stacks passed on (%)", "Share of the dead monster's stacks the next vendetta monster starts with.",
+                new AcceptableValueRange<float>(0f, 100f), s => s.PassOnStackPercent, (s, v) => s.PassOnStackPercent = v);
 
             const string S = "3. Scaling";
             Bind(cfg, S, "Hits per stack step", "Hits on the target needed for each damage/speed step.",
@@ -65,6 +69,12 @@ namespace Vendetta
                 new AcceptableValueRange<float>(0f, 1f), s => s.BlockedHitValue, (s, v) => s.BlockedHitValue = v);
             Bind(cfg, S, "Max single hit (% of target HP)", "No hit can do more than this share of the target's max HP.",
                 new AcceptableValueRange<float>(10f, 100f), s => s.MaxHitPercentOfTargetHp, (s, v) => s.MaxHitPercentOfTargetHp = v);
+            Bind(cfg, S, "Vendetta monster HP multiplier", "Its max HP is multiplied by this when it takes up a vendetta. Elite bosses keep their normal HP.",
+                new AcceptableValueRange<float>(1f, 10f), s => s.HealthMultiplier, (s, v) => s.HealthMultiplier = v);
+            Bind(cfg, S, "Damage from others (%)", "Share of damage it takes from anyone except its target (other players, companions, traps). 100 = full damage.",
+                new AcceptableValueRange<float>(0f, 100f), s => s.OthersDamagePercent, (s, v) => s.OthersDamagePercent = v);
+            Bind(cfg, S, "Armour per stack step (%)", "It takes this much less damage for each stack step it has.",
+                new AcceptableValueRange<float>(0f, 30f), s => s.ArmorPerStepPercent, (s, v) => s.ArmorPerStepPercent = v);
 
             const string H = "4. Healing";
             Bind(cfg, H, "Heal delay (s)", "Seconds without being damaged before the monster starts healing.",

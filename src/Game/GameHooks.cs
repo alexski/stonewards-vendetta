@@ -164,11 +164,15 @@ namespace Vendetta.Game
             });
         }
 
-        private static void MonsterTakeDamage_Pre(object __instance, object[] __args, out object __state)
+        /// <summary>Set from the debug setting: logs how the vendetta monster's damage taken was changed.</summary>
+        public static bool Verbose;
+
+        private static void MonsterTakeDamage_Pre(object __instance, ref object __0, object[] __args, out object __state)
         {
             var hit = new Hit { Outer = _monsterHit };
             __state = hit;
             _monsterHit = hit;
+            object damageArg = __0;
             Safe("MonsterTakeDamage", () =>
             {
                 hit.Monster = _bridge.ResolveMonster(__instance);
@@ -179,7 +183,16 @@ namespace Vendetta.Game
                 if (hit.Monster == null) return;
                 hit.HealthBefore = hit.Monster.Health;
                 hit.WasAlive = hit.Monster.IsAlive;
+
+                // The vendetta monster shrugs off some damage: from anyone but its dwarf, and more as its stacks grow.
+                float baseDamage;
+                if (!ReadDamage(damageArg, out baseDamage)) return;
+                float damage = _director.ModifyDamageToMonster(hit.Monster, hit.Player, baseDamage);
+                if (Math.Abs(damage - baseDamage) <= 0.001f) return;
+                damageArg = WithDamage(damageArg, damage);
+                if (Verbose) _log.LogInfo("Vendetta damage taken from " + (hit.AttackerName ?? "?") + ": " + baseDamage.ToString("0.#") + " -> " + damage.ToString("0.#"));
             });
+            __0 = damageArg;
         }
 
         private static void MonsterTakeDamage_Post(object __state)

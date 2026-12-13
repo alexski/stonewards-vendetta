@@ -14,7 +14,7 @@
     <ProfileDir>$(APPDATA)\Thunderstore Mod Manager\DataFolder\Stonewards\profiles\Default</ProfileDir>
 
     <!-- Keep this, thunderstore/manifest.json and PluginVersion in Plugin.cs the same. -->
-    <ModVersion>0.2.2</ModVersion>
+    <ModVersion>0.3.0</ModVersion>
   </PropertyGroup>
 
   <!-- Thunderstore asks for this: wiki.thunderstore.io/llms-and-ai-generated-files -->

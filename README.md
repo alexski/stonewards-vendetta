@@ -1,4 +1,4 @@
-# Vendetta (Stonewards mod) v0.2.2
+# Vendetta (Stonewards mod) v0.3.0
 
 Each wave, one monster swears a vendetta against one dwarf. It hunts that player over the wall and to the mine entrance, grows stronger with every hit, and if its dwarf stays dead the run is lost. For players, see `thunderstore/README.md`; the rest of this page is for building it.
 
@@ -28,18 +28,7 @@ The settings work with **Stonewards ModSettings** (on Thunderstore) and **BepInE
 
 ## Saved files
 - `BepInEx\config\<GUID>.cfg`: settings
-- `BepInEx\config\<GUID>.nemeses.txt`: active Nemeses, one per line. You can edit or delete it.
-
-## Before publishing on Thunderstore
-- [ ] Mechanics hooked up and tested in co-op (DISCOVERY.md)
-- [x] Marker, messages and countdowns on other players' screens (`src/Net/LobbySync.cs`; they need the mod too)
-- [ ] Tested with a friend
-- [x] `PluginGuid` in `Plugin.cs` set to `baranmods.stonewards.vendetta` (don't change it: that resets everyone's settings)
-- [x] `website_url` in `thunderstore/manifest.json` set
-- [ ] Version matches in three places: `ModVersion` (csproj), `version_number` (manifest), `PluginVersion` (Plugin.cs). Add a CHANGELOG entry.
-- [x] AI use disclosed in `thunderstore/README.md` and as `AssemblyMetadata` in the csproj (Thunderstore requires both). Stonewards has no **AI Generated** category (checked Nov 2026); choose it if one is added.
-- [ ] Category: **Mods**
-- [ ] The upload is `bin\Vendetta-<version>.zip`
+- `BepInEx\config\<GUID>.nemeses.txt`: active Nemeses, one per line. You can edit or delete it
 
 ## Changing a version
 Bump the three version numbers above, add a line to `thunderstore\CHANGELOG.md`, and rebuild.

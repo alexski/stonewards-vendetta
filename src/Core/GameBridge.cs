@@ -37,6 +37,8 @@ namespace Vendetta
         string TypeName { get; }
         bool IsAlive { get; }
         float MaxHealth { get; }
+        /// <summary>An elite or boss monster: it doesn't get the vendetta HP bonus.</summary>
+        bool IsBoss { get; }
         Vec3 Position { get; }
         Zone Zone { get; }
     }
@@ -56,7 +58,7 @@ namespace Vendetta
         void ForceTarget(IGameMonster monster, IGamePlayer player);
         void SetAttackInterval(IGameMonster monster, float seconds);
         void Heal(IGameMonster monster, float amount);
-        /// <summary>For Nemeses: bigger model, more HP.</summary>
+        /// <summary>Bigger model, more HP (current and max, so a hurt monster stays as hurt).</summary>
         void Empower(IGameMonster monster, float sizeMultiplier, float healthMultiplier);
 
         /// <summary>True when the monster has got as close as it can but can't walk to its target. Only asked when one of them is inside the walls or on top.</summary>

@@ -161,6 +161,24 @@ namespace Vendetta
             return new VendettaPick { Target = target, IsGreedWave = greed };
         }
 
+        /// <summary>
+        /// A mid-wave pick, when a vendetta passes on. Ranks like Pick, but prefers dwarves not hunted yet this
+        /// wave, never takes the last target while anyone else is alive, and isn't counted in the wave history.
+        /// </summary>
+        public PlayerWaveStats PickNext(bool greed, IList<PlayerWaveStats> players, ICollection<string> huntedThisWave, string lastTargetId)
+        {
+            if (players == null || players.Count == 0) return null;
+            var pool = players.Where(p => huntedThisWave == null || !huntedThisWave.Contains(p.PlayerId)).ToList();
+            if (pool.Count == 0) pool = players.Where(p => p.PlayerId != lastTargetId).ToList();
+            if (pool.Count == 0) pool = players.ToList(); // solo, or nobody else alive
+
+            var s = _settings();
+            if (greed) return pool.OrderByDescending(p => p.OreMined).ThenBy(_ => _rng.Next()).First();
+            if (s.BloodTarget == BloodTargetMode.MostDamage) return pool.OrderByDescending(p => p.DamageDealt).ThenBy(_ => _rng.Next()).First();
+            if (s.BloodTarget == BloodTargetMode.Rotating) return RotationOrder(pool)[0];
+            return pool.OrderBy(_ => _rng.Next()).First();
+        }
+
         private bool HitConsecutiveLimit(string playerId, VendettaSettings s)
         {
             int limit = s.MaxConsecutiveTargetWaves;

@@ -37,6 +37,7 @@ namespace Vendetta.Game
         public static string MonsterIsDead = "isDead";
         public static string MonsterBehaviour = "currentEnemyBehaviour";  // the attack script currently driving the monster
         public static string MonsterTypeId = "syncID";                    // EnemyDataSO.ID, e.g. for picking a Nemesis's kind
+        public static string MonsterIsBoss = "isEliteBoss";               // bool; such monsters don't get the vendetta HP bonus
 
         public static string MonsterCanMove = "CanMove";                  // false while stunned or frozen
         public static string MonsterMoveTo = "MoveTo";                    // method: position
