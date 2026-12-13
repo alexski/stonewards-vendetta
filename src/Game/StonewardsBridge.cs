@@ -750,7 +750,7 @@ namespace Vendetta.Game
             var w = new WallLayout { Wall = c };
             foreach (object box in boxes)
             {
-                object b = Reflect.Get(box, "bounds");
+                object b = Reflect.Get(box, "bounds") ?? Reflect.Get(box, "collider.bounds"); // a collider, or (since 2026-12-10) a WallTarget holding one
                 if (!(b is Bounds) || ((Bounds)b).size.z <= 0f) continue;
                 var bounds = (Bounds)b;
                 w.Gates.Add(new GateSpan { X = bounds.center.x, FromZ = bounds.min.z - 1f, ToZ = bounds.max.z + 1f });

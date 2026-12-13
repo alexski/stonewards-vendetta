@@ -32,6 +32,9 @@ namespace Vendetta
         public bool ShelterAnnounced, ShelterWarned;
         public bool WaitingAtMine;         // its dwarf is underground: it's on its way to the entrance, or there
         public bool ArrivedAtMine;
+        public float FightBackRemaining;   // > 0 while it turns on someone who hit it on the way to the entrance
+        /// <summary>It takes on whoever comes close: it's at the entrance, or someone hit it on the way.</summary>
+        public bool FightsAtMine { get { return ArrivedAtMine || FightBackRemaining > 0f; } }
         public float MineTravelTime;
         public bool HasWaitPoint;          // false if the game has no walkable spot there: it still grows, but stays where it is
         public Vec3 WaitPoint;
@@ -294,9 +297,17 @@ namespace Vendetta
         {
             RecordDamageDealt(byPlayer, amount);
             var c = Current;
-            if (c != null && monster != null && monster.Id == c.Monster.Id)
-                c.Regen.OnDamagedByPlayer();
+            if (c == null || monster == null || monster.Id != c.Monster.Id) return;
+            c.Regen.OnDamagedByPlayer();
+            // On its way to the mines it ignores everyone, unless they hit it: then it fights back for a while.
+            if (c.WaitingAtMine && !c.ArrivedAtMine && byPlayer != null && byPlayer.Id != c.Target.Id)
+            {
+                c.FightBackRemaining = FightBackSeconds;
+                _bridge.ForceTarget(monster, byPlayer);
+            }
         }
+
+        private const float FightBackSeconds = 6f; // after the last hit, then it carries on to the entrance
 
         public void OnMonsterKilled(IGameMonster monster, IGamePlayer killer)
         {
@@ -413,7 +424,7 @@ namespace Vendetta
             if (c.RetargetTimer <= 0f)
             {
                 if (target.IsDowned) _bridge.HuntKing(monster);
-                else if (c.WaitingAtMine && c.HasWaitPoint) _bridge.Guard(monster, c.WaitPoint, c.ArrivedAtMine);
+                else if (c.WaitingAtMine && c.HasWaitPoint) _bridge.Guard(monster, c.WaitPoint, c.FightsAtMine);
                 else _bridge.ForceTarget(monster, target);
                 // Monsters that switch attacks get fresh attack stats, so set this again too.
                 // Its slower swings only hit its dwarf harder, so against the King it keeps its first, normal pace.
@@ -601,10 +612,16 @@ namespace Vendetta
 
             if (!c.ArrivedAtMine)
             {
+                if (IsThere(c)) { c.FightBackRemaining = 0f; ArriveAtMine(c); return; }
+                if (c.FightBackRemaining > 0f) // fighting back: the trip waits, and so does any leap
+                {
+                    c.FightBackRemaining -= dt;
+                    if (c.FightBackRemaining <= 0f) c.RetargetTimer = 0f; // back on its way now
+                    return;
+                }
                 c.MineTravelTime += dt * speed;
                 bool late = c.MineTravelTime > MineTravelSeconds;
-                if (IsThere(c)) ArriveAtMine(c);
-                else if (!s.WallJumpEnabled) { if (late) ArriveAtMine(c); } // can't get over the wall
+                if (!s.WallJumpEnabled) { if (late) ArriveAtMine(c); } // can't get over the wall
                 else if (c.TelegraphRemaining <= 0f && (WantsLeapTo(c, c.WaitPoint) || late) && c.LeapCooldown <= 0f)
                     StartLeap(c, s, LeapGoal.Mine, " is about to leap over the wall to the mine entrance!", c.Target.Id);
                 return;
@@ -634,6 +651,7 @@ namespace Vendetta
             c.MineChaseTimer = -1f;
             c.WaitingAtMine = false;
             c.ArrivedAtMine = false;
+            c.FightBackRemaining = 0f;
             c.HasWaitPoint = false;
             if (held) c.RetargetTimer = 0f;
             if (held && handBackToGame) _bridge.ReleaseTarget(c.Monster); // or it would guard that spot for good

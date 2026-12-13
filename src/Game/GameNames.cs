@@ -12,7 +12,7 @@ namespace Vendetta.Game
     ///            path through other objects, e.g. "PlayerStats.isDead"
     ///   ArgIndex: 0-based position of the parameter in the method; -1 = not available
     ///
-    /// Filled in from the game build of 2026-11-07 (Assembly-CSharp.dll). Networking is Mirror, over Steam.
+    /// Filled in from the game build of 2026-11-07 (Assembly-CSharp.dll), checked again against the build of 2026-12-10. Networking is Mirror, over Steam.
     /// "UserCode_..." names are the bodies Mirror generates for [Command] methods. They run on the
     /// host for every player; the plain method only sends a message when a client calls it.
     /// </summary>
@@ -78,12 +78,13 @@ namespace Vendetta.Game
 
         public static string MonsterSpawned = "EnemyController:ServerInit"; // host only; also runs for cave monsters (DiggingWaypointEnemy)
 
-        public static string PlayerTakeDamage = "PlayerStats:UserCode_ServerApplyDamage__DamageResult__WeaponType__NetworkIdentity";
+        // Build of 2026-12-10 renamed ServerApplyDamage to CmdApplyDamage and added the hit position as a 4th parameter.
+        public static string PlayerTakeDamage = "PlayerStats:UserCode_CmdApplyDamage__DamageResult__WeaponType__NetworkIdentity__Vector3";
         // The damage is always the method's first parameter (Harmony can only replace one it knows by position).
         public static string DamageAmount = "Damage";           // the number inside it (DamageResult struct). Empty = the parameter is a number
         public static int PlayerTakeDamage_SourceArg = 2; // NetworkIdentity on the attacker's GameObject
 
-        public static string MonsterTakeDamage = "EnemyController:UserCode_ServerApplyDamage__DamageResult__WeaponType__NetworkIdentity";
+        public static string MonsterTakeDamage = "EnemyController:UserCode_CmdApplyDamage__DamageResult__WeaponType__NetworkIdentity__Vector3";
         public static int MonsterTakeDamage_SourceArg = 2; // NetworkIdentity
 
         public static string MonsterDied = "EnemyController:DeathCo"; // host only, once per death. Only 14 bytes, so Mono usually inlines it and this hook is skipped: MonsterTakeDamage spots the death instead
@@ -107,8 +108,8 @@ namespace Vendetta.Game
         public static string LoseRun = "LevelManager:KillAllPlayers"; // what the game itself does when the King dies: everyone falls, defeat screen 3 s later
 
         // ---------------- Multiplayer ----------------
-        public static string Lobby = "SteamLobby:Instance";
-        public static string LobbyId = "currentLobbyID";                    // ulong, on Lobby; 0 = not in one
+        public static string Lobby = "LobbyService:Instance";               // was SteamLobby before the build of 2026-12-10
+        public static string LobbyId = "CurrentLobbyId";                    // ulong, on Lobby; 0 = not in one
         public static string NetId = "netId";                               // on every networked object; the same for all players
         public static string SpawnedObjects = "Mirror.NetworkClient:spawned"; // netId -> NetworkIdentity, on every client
         public static string HostCheck = "Mirror.NetworkServer:active"; // true on the host and in solo
@@ -120,7 +121,7 @@ namespace Vendetta.Game
         // from the courtyard; these objects can. The caves are towards -X and the field towards +X on both.
         public static string Wall = "LevelManager:Instance.Wall";
         public static string King = "LevelManager:Instance.King";
-        public static string WallHitBoxes = "Stats.wallHitBoxes";     // on it: one box per gate
+        public static string WallHitBoxes = "Stats.wallTargets";      // on it: one per gate. Was wallHitBoxes (colliders) before 2026-12-10; now WallTargets that hold the collider
         public static string WallWalkObject = "GroundColliders";      // child object on it; its children lie along the walkway on top
         // Measure these with the debug overlay (F1 > 9. Debug). Stand in the mines / on the wall and read your Y.
         public static float MineBelowY = -5f;         // only used when CaveEntrance is empty

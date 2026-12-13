@@ -210,8 +210,8 @@ namespace Vendetta.Game
                 if (monster == null || monster.Id != c.Monster.Id) return;
                 if (c.Target.IsDowned) target = _bridge.MakeKingTarget(__instance) ?? target;
                 else if (_bridge.CanHunt(dwarf)) target = _bridge.MakeTarget(__instance, dwarf) ?? target;
-                // Its dwarf is in the mines: it goes straight to the entrance. There it fights whoever comes close, but doesn't wander off to the wall or the King.
-                else if (c.WaitingAtMine && c.HasWaitPoint && !(c.ArrivedAtMine && _bridge.IsSomeone(target))) target = _bridge.MakeGuardTarget(__instance, c.WaitPoint) ?? target;
+                // Its dwarf is in the mines: it goes straight to the entrance. There (or when hit on the way) it fights whoever comes close, but doesn't wander off to the wall or the King.
+                else if (c.WaitingAtMine && c.HasWaitPoint && !(c.FightsAtMine && _bridge.IsSomeone(target))) target = _bridge.MakeGuardTarget(__instance, c.WaitPoint) ?? target;
             });
             __0 = target;
         }
@@ -229,7 +229,7 @@ namespace Vendetta.Game
             {
                 var m = c.Monster as MonsterHandle;
                 if (m == null || !m.C || !ReferenceEquals(Reflect.Get(m.C, GameNames.MonsterBehaviour), __instance)) return;
-                held = c.AtWallOnly ? _bridge.Hold(m, __instance, c.WallPoint, false, c.WallGoal) : _bridge.Hold(m, __instance, c.WaitPoint, c.ArrivedAtMine, null);
+                held = c.AtWallOnly ? _bridge.Hold(m, __instance, c.WallPoint, false, c.WallGoal) : _bridge.Hold(m, __instance, c.WaitPoint, c.FightsAtMine, null);
             });
             return !held;
         }

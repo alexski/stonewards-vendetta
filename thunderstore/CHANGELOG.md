@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+- Works with the Stonewards update of 10 December 2026 (damage, wall and lobby changes in the game)
+- On its way to the mine entrance, the vendetta monster now fights back when someone hits it, then carries on
+
 ## 0.2.1
 - AI use disclosed on the package page and in the mod file
 - No gameplay changes

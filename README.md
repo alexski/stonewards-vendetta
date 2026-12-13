@@ -1,4 +1,4 @@
-# Vendetta (Stonewards mod) v0.2.1
+# Vendetta (Stonewards mod) v0.2.2
 
 Each wave, one monster swears a vendetta against one dwarf. It hunts that player over the wall and to the mine entrance, grows stronger with every hit, and if its dwarf stays dead the run is lost. For players, see `thunderstore/README.md`; the rest of this page is for building it.
 
